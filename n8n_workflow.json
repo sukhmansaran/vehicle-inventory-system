@@ -1,0 +1,148 @@
+{
+  "name": "Vehicle Inventory Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.repentignychevrolet.com/en/used-inventory",
+        "options": {
+          "waitForSelector": ".vehicle-card"
+        }
+      },
+      "name": "Scrape Website",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Parse scraped HTML and extract vehicle data\nconst vehicles = [];\nconst html = items[0].json.body;\n\n// Add parsing logic here\n// This is a placeholder - actual implementation depends on website structure\n\nreturn vehicles.map(v => ({json: v}));"
+      },
+      "name": "Parse Vehicle Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO vehicles (vin, title, price, year, mileage, fuel_type, transmission, listing_url, website_url, date_scraped, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), 'active') ON CONFLICT (vin) DO UPDATE SET price = $3, last_seen = NOW()",
+        "additionalFields": {}
+      },
+      "name": "Update Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [850, 300],
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "PostgreSQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:8000/trigger-sync",
+        "method": "POST"
+      },
+      "name": "Trigger ML Prediction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE vehicles SET status = 'inactive' WHERE last_seen < NOW() - INTERVAL '2 days' AND status = 'active'"
+      },
+      "name": "Mark Inactive Vehicles",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [850, 450],
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "PostgreSQL account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Scrape Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Website": {
+      "main": [
+        [
+          {
+            "node": "Parse Vehicle Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vehicle Data": {
+      "main": [
+        [
+          {
+            "node": "Update Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Database": {
+      "main": [
+        [
+          {
+            "node": "Mark Inactive Vehicles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Inactive Vehicles": {
+      "main": [
+        [
+          {
+            "node": "Trigger ML Prediction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2025-02-06T00:00:00.000Z",
+  "versionId": "1"
+}

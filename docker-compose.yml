@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: vehicle_user
+      POSTGRES_PASSWORD: vehicle_pass
+      POSTGRES_DB: vehicle_inventory
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://vehicle_user:vehicle_pass@db:5432/vehicle_inventory
+      TARGET_URL: https://www.repentignychevrolet.com/en/used-inventory
+      SCRAPE_INTERVAL_HOURS: 24
+    depends_on:
+      - db
+    volumes:
+      - .:/app
+
+  scheduler:
+    build: .
+    command: python scheduler.py
+    environment:
+      DATABASE_URL: postgresql://vehicle_user:vehicle_pass@db:5432/vehicle_inventory
+      TARGET_URL: https://www.repentignychevrolet.com/en/used-inventory
+      SCRAPE_INTERVAL_HOURS: 24
+    depends_on:
+      - db
+    volumes:
+      - .:/app
+
+volumes:
+  postgres_data:
